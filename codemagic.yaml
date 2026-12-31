@@ -1,0 +1,64 @@
+workflows:
+  # 1. Start here. Needs no Apple account and no signing.
+  ios-simulator:
+    name: iOS Simulator (no signing)
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      flutter: "3.47.0"
+      xcode: "26.6"
+    scripts:
+      - name: Get packages
+        script: flutter pub get
+      - name: Analyze
+        script: flutter analyze
+      - name: Test
+        script: flutter test
+      - name: Build simulator app
+        script: |
+          flutter build ios --simulator --debug \
+            --dart-define=CI_BUILD_NUMBER="$PROJECT_BUILD_NUMBER" \
+            --dart-define=CI_COMMIT="$CM_COMMIT"
+    artifacts:
+      - build/ios/iphonesimulator/Runner.app
+
+  # 2. Signed IPA, uploaded to TestFlight. Needs the setup in README.md.
+  ios-testflight:
+    name: iOS TestFlight (signed)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      # Must match the API key name you enter in Codemagic.
+      app_store_connect: codemagic_api_key
+    environment:
+      flutter: "3.47.0"
+      xcode: "26.6"
+      ios_signing:
+        distribution_type: app_store
+        # Must match PRODUCT_BUNDLE_IDENTIFIER in the Xcode project.
+        bundle_identifier: com.testapp.codemagicPoc
+    scripts:
+      - name: Get packages
+        script: flutter pub get
+      - name: Analyze
+        script: flutter analyze
+      - name: Test
+        script: flutter test
+      - name: Apply signing profiles to the Xcode project
+        script: xcode-project use-profiles
+      - name: Build signed IPA
+        script: |
+          flutter build ipa --release \
+            --build-number="$PROJECT_BUILD_NUMBER" \
+            --export-options-plist="$HOME/export_options.plist" \
+            --dart-define=CI_BUILD_NUMBER="$PROJECT_BUILD_NUMBER" \
+            --dart-define=CI_COMMIT="$CM_COMMIT"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        # The IPA is uploaded to App Store Connect, where internal testers can
+        # use it. Set to true to also send it to Apple's external beta review.
+        submit_to_testflight: false
